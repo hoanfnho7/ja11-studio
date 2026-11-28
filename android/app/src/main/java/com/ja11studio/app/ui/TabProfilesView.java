@@ -11,6 +11,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -111,11 +112,20 @@ public final class TabProfilesView extends LinearLayout {
         pHdr.setOrientation(HORIZONTAL);
         pHdr.setGravity(Gravity.CENTER_VERTICAL);
 
-        stickyLabelTv = UiKit.label(ctx, I18n.tr("● Đáp tuyến Live: Custom Ear 4380Hz", "● Live Curve: Custom Ear 4380Hz"), 11f, UiKit.C_AMBER_TEXT, UiKit.FONT_MONO_BOLD);
+        HorizontalScrollView stickyNameScroll = new HorizontalScrollView(ctx);
+        stickyNameScroll.setHorizontalScrollBarEnabled(false);
+        stickyNameScroll.setLayoutParams(new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        stickyLabelTv = UiKit.label(ctx, I18n.tr("● Đáp tuyến Live", "● Live Curve"), 11f, UiKit.C_AMBER_TEXT, UiKit.FONT_MONO_BOLD);
         stickyLabelTv.setSingleLine(true);
-        stickyLabelTv.setLayoutParams(new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        stickyNameScroll.addView(stickyLabelTv, new HorizontalScrollView.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
 
-        stickyPreampTv = UiKit.badge(ctx, "Pre -12.0dB", UiKit.C_SURFACE_HIGH, UiKit.C_CYAN_TEXT);
+        stickyPreampTv = UiKit.badge(ctx, "Pre -3.0dB", UiKit.C_SURFACE_HIGH, UiKit.C_CYAN_TEXT);
+        LayoutParams spLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        spLp.leftMargin = UiKit.dp(ctx, 6f);
+        stickyPreampTv.setLayoutParams(spLp);
         toggleGraphBtn = UiKit.actionButton(ctx, I18n.tr("Thu gọn", "Hide"), UiKit.C_SURFACE_HIGH, UiKit.C_TEXT_MUTED, Color.TRANSPARENT, 6f, 9.5f);
         toggleGraphBtn.setMinHeight(UiKit.dp(ctx, 26f));
         toggleGraphBtn.setPadding(UiKit.dp(ctx, 8f), UiKit.dp(ctx, 2f), UiKit.dp(ctx, 8f), UiKit.dp(ctx, 2f));
@@ -128,7 +138,7 @@ public final class TabProfilesView extends LinearLayout {
             toggleGraphBtn.setText(showMiniGraph ? I18n.tr("Thu gọn", "Hide") : I18n.tr("Hiện đồ thị", "Show Graph"));
         });
 
-        pHdr.addView(stickyLabelTv);
+        pHdr.addView(stickyNameScroll);
         pHdr.addView(stickyPreampTv);
         pHdr.addView(toggleGraphBtn);
         pinnedCard.addView(pHdr, UiKit.matchWrapBottomMargin(ctx, 6f));
@@ -407,8 +417,29 @@ public final class TabProfilesView extends LinearLayout {
         String label = controller.getActiveProfileLabel();
         boolean bypassed = (hw.eqPreset == 4);
 
-        stickyLabelTv.setText(I18n.tr("● Đáp tuyến Live: ", "● Live Curve: ")
-                + (bypassed ? I18n.tr("EQ TẮT (0 dB)", "EQ OFF (0 dB)") : label));
+        // Identify matched profile by actual 5-band values so PC <-> Android synced profiles show cleanly!
+        String displayName = label;
+        boolean matchedByCurve = false;
+        if (!bypassed) {
+            for (PeqProfile p : vaultProfiles) {
+                if (p != null && p.snapshot != null && p.snapshot.sameValues(live)) {
+                    displayName = p.name;
+                    matchedByCurve = true;
+                    break;
+                }
+            }
+        }
+
+        if (bypassed) {
+            stickyLabelTv.setText(I18n.tr("○ EQ TẮT (0 dB)", "○ EQ OFF (0 dB)"));
+            stickyLabelTv.setTextColor(UiKit.C_TEXT_MUTED);
+        } else if (matchedByCurve) {
+            stickyLabelTv.setText("✓ " + displayName);
+            stickyLabelTv.setTextColor(UiKit.C_GREEN);
+        } else {
+            stickyLabelTv.setText(I18n.tr("● Đáp tuyến Live: ", "● Live Curve: ") + displayName);
+            stickyLabelTv.setTextColor(UiKit.C_AMBER_TEXT);
+        }
         stickyPreampTv.setText(String.format(Locale.US, "Pre %+.1fdB", live.masterGain));
         miniGraph.updateState(live, saved, 3, bypassed, null);
         rebuildCards();
@@ -485,8 +516,12 @@ public final class TabProfilesView extends LinearLayout {
             return;
         }
 
+        PeqSnapshot liveSnap = controller.getLivePeq();
+        boolean bypassed = (controller.getHardwareState().eqPreset == 4);
+
         for (final PeqProfile prof : list) {
-            boolean isActive = prof.name.equals(activeName);
+            boolean isActive = !bypassed && (prof.name.equals(activeName)
+                    || (prof.snapshot != null && prof.snapshot.sameValues(liveSnap)));
             LinearLayout card = UiKit.cardContainer(ctx, 11f);
             card.setBackground(UiKit.roundedBox(
                     ctx,

@@ -139,11 +139,8 @@ public final class TabEqView extends ScrollView {
         graphHdr.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView graphTitle = UiKit.label(ctx, I18n.tr("✦ Đáp Tuyến PEQ", "✦ PEQ Response"), 14.5f, UiKit.C_TEXT_PRIMARY, UiKit.FONT_SANS_BOLD);
-        activeProfileTv = UiKit.label(ctx, " • Custom Ear 4380Hz", 10.5f, UiKit.C_AMBER_TEXT, UiKit.FONT_MONO);
-        activeProfileTv.setSingleLine(true);
-        LinearLayout.LayoutParams apLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        apLp.leftMargin = UiKit.dp(ctx, 4f);
-        activeProfileTv.setLayoutParams(apLp);
+        graphTitle.setSingleLine(true);
+        graphTitle.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         saveFromChipBtn = UiKit.actionButton(ctx, I18n.tr("＋Lưu Chip", "＋Save Chip"), Color.argb(45, 255, 159, 10), UiKit.C_AMBER_TEXT, UiKit.C_AMBER_CONTAINER, 7f, 9.5f);
         saveFromChipBtn.setSingleLine(true);
@@ -181,11 +178,23 @@ public final class TabEqView extends ScrollView {
         });
 
         graphHdr.addView(graphTitle);
-        graphHdr.addView(activeProfileTv);
         graphHdr.addView(saveFromChipBtn);
         graphHdr.addView(revertBtn);
         graphHdr.addView(flatBtn);
-        graphCard.addView(graphHdr, UiKit.matchWrapBottomMargin(ctx, 8f));
+        graphCard.addView(graphHdr, UiKit.matchWrapBottomMargin(ctx, 6f));
+
+        // Dedicated Swipeable Active-Profile Strip (never clipped even with long names!)
+        HorizontalScrollView activeNameScroll = new HorizontalScrollView(ctx);
+        activeNameScroll.setHorizontalScrollBarEnabled(false);
+        activeNameScroll.setBackground(UiKit.roundedBox(ctx, UiKit.C_SURFACE_CONTAINER, 7f, UiKit.C_BORDER, 0.7f));
+        activeNameScroll.setPadding(UiKit.dp(ctx, 8f), UiKit.dp(ctx, 5f), UiKit.dp(ctx, 8f), UiKit.dp(ctx, 5f));
+        activeProfileTv = UiKit.label(ctx, "✓ Harman Balanced (All-Rounder)", 11f, UiKit.C_GREEN, UiKit.FONT_MONO_BOLD);
+        activeProfileTv.setSingleLine(true);
+        activeNameScroll.addView(activeProfileTv, new HorizontalScrollView.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+        graphCard.addView(activeNameScroll, UiKit.matchWrapBottomMargin(ctx, 8f));
 
         graphView = new PeqGraphView(ctx, false);
         graphView.setBandListener(new PeqGraphView.BandListener() {
@@ -478,14 +487,17 @@ public final class TabEqView extends ScrollView {
             quickChipsRow.addView(chip);
         }
 
+        PeqSnapshot liveSnap = controller.getLivePeq();
+        boolean bypassed = (hw.eqPreset == 4);
         int maxP = Math.min(6, quickProfiles.size());
         for (int i = 0; i < maxP; i++) {
             final PeqProfile p = quickProfiles.get(i);
             String shortName = p.name.replace("JD1 + JA11 | ", "").replace("JD1 | ", "");
-            boolean isAct = p.name.equals(activeLabel);
+            boolean isAct = !bypassed && (p.name.equals(activeLabel)
+                    || (p.snapshot != null && p.snapshot.sameValues(liveSnap)));
             TextView chip = UiKit.actionButton(
                     ctx,
-                    "⚡ " + shortName,
+                    (isAct ? "✓ " : "⚡ ") + shortName,
                     isAct ? Color.argb(55, 0, 238, 252) : UiKit.C_SURFACE_CONTAINER,
                     isAct ? UiKit.C_CYAN_TEXT : UiKit.C_TEXT_MUTED,
                     isAct ? UiKit.C_CYAN_CONTAINER : UiKit.C_BORDER,
@@ -526,21 +538,26 @@ public final class TabEqView extends ScrollView {
             uacBadge.setText(hw.uacMode == 0 ? "UAC 1.0" : "UAC 2.0");
 
             PeqProfile matchedLocal = null;
-            for (PeqProfile qp : quickProfiles) {
-                if (qp != null && qp.snapshot != null && qp.snapshot.sameValues(live)) {
-                    matchedLocal = qp;
-                    break;
+            if (!bypassed) {
+                for (PeqProfile qp : quickProfiles) {
+                    if (qp != null && qp.snapshot != null && qp.snapshot.sameValues(live)) {
+                        matchedLocal = qp;
+                        break;
+                    }
                 }
             }
             boolean isUnmatchedOnChip = hw.connected && hw.eqPreset == 3 && matchedLocal == null;
-            if (matchedLocal != null) {
-                activeProfileTv.setText(" • ✓ " + matchedLocal.name);
+            if (bypassed) {
+                activeProfileTv.setText(I18n.tr("○ Đang tắt EQ (Hardware Bypass 0 dB)", "○ EQ Off (Hardware Bypass 0 dB)"));
+                activeProfileTv.setTextColor(UiKit.C_TEXT_MUTED);
+            } else if (matchedLocal != null) {
+                activeProfileTv.setText(I18n.tr("✓ Đang áp dụng: ", "✓ Active: ") + matchedLocal.name);
                 activeProfileTv.setTextColor(UiKit.C_GREEN);
             } else if (isUnmatchedOnChip) {
-                activeProfileTv.setText(I18n.tr(" • ⚡ Trên Chip (Chưa lưu)", " • ⚡ On Chip (Unsaved here)"));
+                activeProfileTv.setText(I18n.tr("⚡ Đang chạy từ Chip (Chưa lưu ở máy này — bấm ＋Lưu Chip)", "⚡ On-Chip Curve (Not saved on this phone — tap ＋Save Chip)"));
                 activeProfileTv.setTextColor(UiKit.C_AMBER_TEXT);
             } else {
-                activeProfileTv.setText(" • " + label);
+                activeProfileTv.setText("● " + label);
                 activeProfileTv.setTextColor(UiKit.C_AMBER_TEXT);
             }
             saveFromChipBtn.setVisibility(isUnmatchedOnChip ? VISIBLE : GONE);
