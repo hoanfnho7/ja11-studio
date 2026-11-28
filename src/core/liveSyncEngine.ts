@@ -36,7 +36,7 @@ export interface Ja11Transport {
     onReport: (data: Uint8Array) => void,
     onDisconnect: () => void,
     options?: { silentOnly?: boolean },
-  ): Promise<{ productName: string }>;
+  ): Promise<{ productName: string; productId?: number }>;
   disconnect(): Promise<void>;
   sendReport(payload: Uint8Array): Promise<void>;
 }
@@ -76,7 +76,7 @@ export class Ja11LiveSyncEngine {
   private pendingAck: { command: number; resolve: () => void } | null = null;
   private lastSentRamSnapshot: PeqSnapshot | null = null;
   private lastSentAt = 0;
-  private expectingUsbRestart = false;
+  private expectingUsbRestart: false | 'flash' | 'mic' | 'uac' = false;
   private reconnectGeneration = 0;
 
   // Coalescing live-preview queue (RAM only — never writes flash!)
@@ -207,6 +207,8 @@ export class Ja11LiveSyncEngine {
           connected: true,
           transportName: transport.kind,
           productName: info.productName || 'JadeAudio JA11',
+          // Ground truth from actual USB PID: 0x0101 = UAC 1.0, 0x0102 = UAC 2.0
+          ...(info.productId === 0x0101 ? { uacMode: 0 } : info.productId === 0x0102 ? { uacMode: 1 } : {}),
         },
       };
 
@@ -272,13 +274,26 @@ export class Ja11LiveSyncEngine {
     this.dirtyVolume = null;
     this.lastSentRamSnapshot = null;
 
-    const wasExpected = this.expectingUsbRestart;
+    const restartReason = this.expectingUsbRestart;
     const savedSnap = this.state.savedFlashSnapshot ? cloneSnapshot(this.state.savedFlashSnapshot) : undefined;
     const savedPreset = this.state.hardware.eqPreset;
     this.expectingUsbRestart = false;
     const myGen = ++this.reconnectGeneration;
 
-    // IMPORTANT: keep isSyncing = false so the user can ALWAYS click "Kết nối FiiO JA11" immediately without freezing!
+    // IMPORTANT:
+    // - After Mic (0x12) or UAC (0x20), Windows tears down & re-enumerates USB Audio + HID descriptors
+    //   (and UAC changes PID 0x0102 <-> 0x0101). Hammering silent HID open() during Windows PnP causes
+    //   severe Chrome WebHID IPC lag & zombie handles! Let the user click "Connect JA11" cleanly once reboot finishes.
+    // - Only attempt gentle silent reconnect for SPI Flash save (0x19), where the USB PID/descriptors stay identical.
+    const statusMsg =
+      restartReason === 'flash'
+        ? 'Chip JA11 đang chớp khởi động lại (~1s) sau khi ghi Flash — đang tự kết nối lại...'
+        : restartReason === 'mic'
+          ? '✅ Đã đổi Inline Mic — JA11 vừa khởi động lại USB. Chờ ~2 giây rồi bấm "Kết nối JA11".'
+          : restartReason === 'uac'
+            ? '✅ Đã gửi lệnh đổi chuẩn UAC — JA11 vừa khởi động lại USB (đổi PID). Chờ ~2 giây rồi bấm "Kết nối JA11" để chọn lại thiết bị.'
+            : 'JA11 vừa ngắt kết nối USB. Bấm Kết nối FiiO JA11 để kết nối lại.';
+
     this.emit({
       hardware: {
         ...this.state.hardware,
@@ -286,22 +301,15 @@ export class Ja11LiveSyncEngine {
         transportName: 'none',
       },
       isSyncing: false,
-      lastMessage: wasExpected
-        ? 'Chip JA11 đang chớp khởi động lại (~1s) sau khi ghi Flash — đang tự kết nối lại (hoặc bấm Kết nối ngay)...'
-        : 'JA11 vừa ngắt kết nối USB. Bấm Kết nối FiiO JA11 để kết nối lại.',
+      lastMessage: statusMsg,
     });
 
-    if (wasExpected && this.lastTransportFactory) {
+    if (restartReason === 'flash' && this.lastTransportFactory) {
       const factory = this.lastTransportFactory;
-      const navHid = typeof navigator !== 'undefined' ? (navigator as unknown as { hid?: EventTarget }).hid : undefined;
-      let reconnected = false;
-      let attempting = false;
-
-      const trySilentConnect = async () => {
-        if (myGen !== this.reconnectGeneration || reconnected || attempting || this.state.hardware.connected) {
-          return reconnected;
-        }
-        attempting = true;
+      // Single clean retry after Windows settles (no aggressive IPC polling storm!)
+      for (const delay of [1400, 1800]) {
+        await sleep(delay);
+        if (myGen !== this.reconnectGeneration || this.state.hardware.connected) return;
         try {
           const fresh = factory();
           await this.connectWith(fresh, factory, {
@@ -309,41 +317,19 @@ export class Ja11LiveSyncEngine {
             preserveSnapshot: savedSnap,
             preservePresetCode: savedPreset,
           });
-          reconnected = true;
-          return true;
+          return;
         } catch {
-          return false;
-        } finally {
-          attempting = false;
+          // retry once more or let user click Connect
         }
-      };
-
-      const onHidConnect = () => {
-        setTimeout(() => {
-          void trySilentConnect();
-        }, 350);
-      };
-      navHid?.addEventListener?.('connect', onHidConnect);
-
-      try {
-        for (const delay of [700, 900, 1100, 1300, 1500]) {
-          await sleep(delay);
-          if (myGen !== this.reconnectGeneration || reconnected || this.state.hardware.connected) return;
-          if (await trySilentConnect()) return;
-        }
-      } finally {
-        navHid?.removeEventListener?.('connect', onHidConnect);
       }
     }
 
-    if (myGen === this.reconnectGeneration && !this.state.hardware.connected) {
+    if (myGen === this.reconnectGeneration && !this.state.hardware.connected && restartReason === 'flash') {
       this.emit({
         isSyncing: false,
         savedFlashSnapshot: null,
         originalPresetBeforePreview: null,
-        lastMessage: wasExpected
-          ? 'Đã ghi Flash xong! Bấm "Kết nối FiiO JA11" để tiếp tục chỉnh.'
-          : 'JA11 đã ngắt kết nối USB. Bấm Kết nối FiiO JA11 để tiếp tục.',
+        lastMessage: 'Đã ghi Flash xong! Bấm "Kết nối FiiO JA11" để tiếp tục chỉnh.',
       });
     }
   }
@@ -731,7 +717,7 @@ export class Ja11LiveSyncEngine {
       savedFlashSnapshot: snap,
       originalPresetBeforePreview: activePreset,
     };
-    this.expectingUsbRestart = true;
+    this.expectingUsbRestart = 'flash';
 
     try {
       await this.transport.sendReport(encodeCommitFlashPacket(activePreset));
@@ -752,20 +738,83 @@ export class Ja11LiveSyncEngine {
 
   async setInlineMic(enabled: boolean): Promise<void> {
     if (!this.transport || !this.state.hardware.connected) return;
-    this.expectingUsbRestart = true;
+    while (this.pumpRunning) {
+      await sleep(30);
+    }
+    this.dirtyBands.clear();
+    this.dirtyMasterGain = null;
+    this.dirtyVolume = null;
+    this.expectingUsbRestart = 'mic';
+
     this.emit({
-      lastMessage: 'Đang đổi chế độ Inline Mic (JA11 sẽ tự khởi động lại cổng USB)...',
+      hardware: { ...this.state.hardware, inlineControl: enabled },
+      isSyncing: true,
+      lastMessage: enabled
+        ? 'Đang BẬT Inline Mic — JA11 sẽ tự khởi động lại USB (~2 giây)...'
+        : 'Đang TẮT Inline Mic — JA11 sẽ tự khởi động lại USB (~2 giây)...',
     });
-    await this.sendAndListen(setInlineControlPacket(enabled));
+
+    const activeTransport = this.transport;
+    try {
+      // Fire-and-forget write: JA11 reboots immediately upon receiving 0x12, so NEVER stall waiting for ACK!
+      await activeTransport.sendReport(setInlineControlPacket(enabled));
+    } catch {
+      // Expected if USB disconnects mid-write as chip resets
+    }
+
+    // Explicitly close old HID handle cleanly so Windows doesn't leave a zombie handle blocking future toggles!
+    await sleep(180);
+    if (this.transport === activeTransport) {
+      try {
+        await activeTransport.disconnect();
+      } catch {
+        // ignore
+      }
+      if (this.transport === activeTransport) {
+        void this.handleUnexpectedDisconnect();
+      }
+    }
   }
 
   async setUacMode(modeCode: number): Promise<void> {
     if (!this.transport || !this.state.hardware.connected) return;
-    this.expectingUsbRestart = true;
+    while (this.pumpRunning) {
+      await sleep(30);
+    }
+    const target = modeCode ? 1 : 0;
+    this.dirtyBands.clear();
+    this.dirtyMasterGain = null;
+    this.dirtyVolume = null;
+    this.expectingUsbRestart = 'uac';
+
     this.emit({
-      lastMessage: 'Đang chuyển chuẩn UAC (JA11 sẽ tự khởi động lại cổng USB)...',
+      hardware: { ...this.state.hardware, uacMode: target },
+      isSyncing: true,
+      lastMessage:
+        target === 0
+          ? 'Đang chuyển sang UAC 1.0 (PID 0x0101) — chờ JA11 khởi động lại USB rồi bấm Kết nối lại...'
+          : 'Đang chuyển sang UAC 2.0 (PID 0x0102) — chờ JA11 khởi động lại USB rồi bấm Kết nối lại...',
     });
-    await this.sendAndListen(setUacModePacket(modeCode));
+
+    const activeTransport = this.transport;
+    try {
+      await activeTransport.sendReport(setUacModePacket(target));
+    } catch {
+      // Expected if USB disconnects mid-write
+    }
+
+    // Close old HID handle cleanly right away so Chrome WebHID doesn't freeze during PID swap!
+    await sleep(180);
+    if (this.transport === activeTransport) {
+      try {
+        await activeTransport.disconnect();
+      } catch {
+        // ignore
+      }
+      if (this.transport === activeTransport) {
+        void this.handleUnexpectedDisconnect();
+      }
+    }
   }
 
   async factoryResetPeq(): Promise<void> {

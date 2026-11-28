@@ -595,6 +595,11 @@ public final class Ja11UsbController {
             hwState.connected = true;
             hwState.productName = prodName;
             hwState.activeHidInfo = chosenDesc;
+            if (dev.getProductId() == Ja11Protocol.PID_UAC1) {
+                hwState.uacMode = 0;
+            } else if (dev.getProductId() == Ja11Protocol.PID_UAC2) {
+                hwState.uacMode = 1;
+            }
             hwState.statusMessage = I18n.tr(
                     "Đã kết nối " + prodName + " — đang đồng bộ thông số DSP...",
                     "Connected to " + prodName + " — syncing DSP telemetry..."
@@ -1257,13 +1262,27 @@ public final class Ja11UsbController {
             expectingUsbReboot = true;
             synchronized (stateLock) {
                 hwState.inlineMic = enabled;
+                hwState.syncing = true;
                 hwState.statusMessage = I18n.tr(
-                        "Đang đổi Inline Mic (JA11 sẽ tự khởi động lại USB)...",
-                        "Switching Inline Mic (JA11 will briefly reboot USB)..."
+                        "Đang đổi Inline Mic (JA11 sẽ tự khởi động lại USB ~2s)...",
+                        "Switching Inline Mic (JA11 will reboot USB ~2s)..."
                 );
             }
             emitState();
-            sendPacketAndWaitAckInternal(Ja11Protocol.setInlineControlPacket(enabled), 300L);
+            // Fire-and-forget: chip reboots USB immediately on 0x12, don't stall waiting for ACK!
+            writeRawHidFrame(Ja11Protocol.setInlineControlPacket(enabled));
+            SystemClock.sleep(250L);
+            closeSessionInternal();
+            synchronized (stateLock) {
+                hwState.connected = false;
+                hwState.syncing = false;
+                hwState.activeHidInfo = "--";
+                hwState.statusMessage = I18n.tr(
+                        "Đã đổi Inline Mic — chờ ~2s rồi bấm Kết nối (hoặc tự nối lại).",
+                        "Inline Mic changed — wait ~2s then tap Connect."
+                );
+            }
+            emitState();
         });
     }
 
@@ -1276,13 +1295,27 @@ public final class Ja11UsbController {
             expectingUsbReboot = true;
             synchronized (stateLock) {
                 hwState.uacMode = uacCode;
+                hwState.syncing = true;
                 hwState.statusMessage = I18n.tr(
-                        "Đang chuyển chuẩn UAC (JA11 sẽ tự khởi động lại USB)...",
-                        "Switching UAC mode (JA11 will briefly reboot USB)..."
+                        "Đang chuyển chuẩn UAC (JA11 sẽ đổi PID & khởi động lại USB)...",
+                        "Switching UAC mode (JA11 will change PID & reboot USB)..."
                 );
             }
             emitState();
-            sendPacketAndWaitAckInternal(Ja11Protocol.setUacModePacket(uacCode), 300L);
+            // Fire-and-forget: chip reboots USB & changes PID (0x0101 <-> 0x0102) on 0x20!
+            writeRawHidFrame(Ja11Protocol.setUacModePacket(uacCode));
+            SystemClock.sleep(250L);
+            closeSessionInternal();
+            synchronized (stateLock) {
+                hwState.connected = false;
+                hwState.syncing = false;
+                hwState.activeHidInfo = "--";
+                hwState.statusMessage = I18n.tr(
+                        "Đã gửi lệnh đổi UAC — chờ ~2s rồi bấm Kết nối để cấp quyền USB mới.",
+                        "UAC command sent — wait ~2s then tap Connect to authorize new USB PID."
+                );
+            }
+            emitState();
         });
     }
 

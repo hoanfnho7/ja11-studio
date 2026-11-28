@@ -80,7 +80,7 @@ export class WebHidTransport implements Ja11Transport {
     onReport: (data: Uint8Array) => void,
     onDisconnect: () => void,
     options?: { silentOnly?: boolean },
-  ): Promise<{ productName: string }> {
+  ): Promise<{ productName: string; productId?: number }> {
     const hid = getNavHid();
     if (!hid) {
       throw new Error(
@@ -91,20 +91,37 @@ export class WebHidTransport implements Ja11Transport {
     const authorized = await hid.getDevices();
     let chosen = pickJa11VendorControlDevice(authorized);
 
+    // If an already-authorized handle exists, try opening it cleanly.
+    // After Mic / UAC USB re-enumeration on Windows, old handles can become stale/zombie —
+    // if open() fails during manual Connect, fall back cleanly to requestDevice() picker!
+    if (chosen) {
+      try {
+        if (!chosen.opened) {
+          await chosen.open();
+        }
+      } catch {
+        try {
+          await chosen.close();
+        } catch {
+          // ignore stale handle close error
+        }
+        chosen = undefined;
+      }
+    }
+
     if (!chosen) {
       if (options?.silentOnly) {
         throw new Error('JA11 đang khởi động lại cổng USB...');
       }
       const requested = await hid.requestDevice({ filters: JA11_HID_FILTERS });
       chosen = pickJa11VendorControlDevice(requested);
+      if (chosen && !chosen.opened) {
+        await chosen.open();
+      }
     }
 
     if (!chosen) {
       throw new Error('Chưa chọn thiết bị FiiO JA11 trong hộp thoại USB.');
-    }
-
-    if (!chosen.opened) {
-      await chosen.open();
     }
 
     this.device = chosen;
@@ -131,6 +148,7 @@ export class WebHidTransport implements Ja11Transport {
 
     return {
       productName: chosen.productName || 'JadeAudio JA11',
+      productId: chosen.productId,
     };
   }
 

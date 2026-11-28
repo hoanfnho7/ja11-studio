@@ -31,19 +31,18 @@ jobs:
 
             Real-time 5-Band Hardware PEQ, Hardware DAC Volume (0–60), Ear Peak Sweep, and Offline/Cloud Preset Studio for **FiiO / JadeAudio JA11** (`KT02H20`) — now with **full English & Vietnamese (`EN | VI`)** bilingual support across Web and Android!
 
-            ### ✨ What's New in v3.2.4
-            - **On-Chip Profile Inspector & Cross-Device Detection (Android ↔ PC):** Automatically matches the 5-band curve read directly from your JA11 chip against your local Offline Vault — instantly showing whether it matches a saved preset or came from another device, with a **1-click Save Chip Curve to Vault** button!
-            - **Expandable Profile Descriptions (`Show more / Show less`)**: Keeps profile cards tidy at 2 lines by default while letting you expand full notes on click.
-            - **Permanent Zero-404 APK Download Link (`JA11-Studio-latest.apk`)** synced in Web Header & Gate.
+            ### ✨ What's New in v3.2.5
+            - **Fixed Severe WebHID Lag / Zombie Handle on Mic & UAC Switching:** Stops hammering `HIDDevice.open()` during Windows USB Audio/HID driver re-enumeration, sends fire-and-forget `0x12`/`0x20` frames, cleanly closes old handles, and falls back to `requestDevice()` if a handle goes stale — fixing both browser lag and turning Inline Mic back ON.
+            - **Real USB PID UAC Detection (`0x0101` = UAC 1.0, `0x0102` = UAC 2.0)** + firmware v1.x UAC 1.0 advisory.
+            - **On-Chip Profile Detector, Expandable Descriptions & Permanent `JA11-Studio-latest.apk` Link**.
 
-            ### 📱 Android Pure Native App (`JA11-Studio-v3.2.4.apk`)
-            - **100% Pure Native Android (Zero WebView):** 120Hz Skia Canvas PEQ graph, 2-finger pinch Q-factor, 48kHz Float32 `AudioTrack` sine sweep, and USB-C OTG HID auto-framing (`Report ID = 2`).
-            - Download **`JA11-Studio-v3.2.4.apk`** (or **`JA11-Studio-latest.apk`**) under **Assets** below and install directly.
+            ### 📱 Android Pure Native App (`JA11-Studio-v3.2.5.apk`)
+            - Download **`JA11-Studio-v3.2.5.apk`** (or **`JA11-Studio-latest.apk`**) under **Assets** below and install directly.
 
             ### 💻 Web Studio (Desktop Chrome / Edge / Opera)
             - Launch live at [https://hoanfnho7.github.io/ja11-studio/](https://hoanfnho7.github.io/ja11-studio/) — plug in your JA11 and click **Connect**.
           files: |
-            release/JA11-Studio-v3.2.4.apk
+            release/JA11-Studio-v3.2.5.apk
             release/JA11-Studio-latest.apk
           draft: false
           prerelease: false

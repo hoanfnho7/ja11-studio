@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
   Maximize2,
@@ -157,7 +157,10 @@ export const App: React.FC = () => {
     : engineState;
 
   const isUnlocked = effectiveState.hardware.connected;
-  const matchedLiveVault = isUnlocked ? findMatchingVaultProfile(effectiveState.livePeq) : null;
+  const matchedLiveVault = useMemo(
+    () => (isUnlocked ? findMatchingVaultProfile(effectiveState.livePeq) : null),
+    [isUnlocked, effectiveState.livePeq, vaultRevision],
+  );
   const showSaveChipToVault =
     isUnlocked && effectiveState.hardware.eqPreset === 3 && !matchedLiveVault;
   const headroom = computePeakResponseDb(effectiveState.livePeq);
@@ -215,7 +218,19 @@ export const App: React.FC = () => {
           void ja11Engine.setEqMode(code);
         }}
         onToggleInlineMic={(en) => void ja11Engine.setInlineMic(en)}
-        onChangeUacMode={(m) => void ja11Engine.setUacMode(m)}
+        onChangeUacMode={(m) => {
+          const fw = effectiveState.hardware.firmwareVersion;
+          if (m === 0 && fw && /^v?1\./i.test(fw)) {
+            showToast(
+              tr(
+                lang,
+                `Lưu ý: Firmware ${fw} cũ trên JA11 có thể không hỗ trợ chuyển UAC 1.0 (cần FW v2.0+ mới đổi PID 0x0101). Vẫn đang gửi lệnh...`,
+                `Note: Older JA11 firmware ${fw} may not support UAC 1.0 switching (FW v2.0+ required for PID 0x0101). Sending command anyway...`,
+              ),
+            );
+          }
+          void ja11Engine.setUacMode(m);
+        }}
       />
 
       {/* 2. Mandatory DAC Connection Gate when JA11 is not connected */}
@@ -266,7 +281,7 @@ export const App: React.FC = () => {
                   className="w-full sm:w-auto px-5 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-medium text-sm transition flex items-center justify-center gap-2"
                 >
                   <Smartphone className="w-4 h-4 text-cyan-400" />
-                  {tr(lang, 'Tải App Android (.APK v3.2.4)', 'Download Android App (.APK v3.2.4)')}
+                  {tr(lang, 'Tải App Android (.APK v3.2.5)', 'Download Android App (.APK v3.2.5)')}
                 </a>
               )}
             </div>
@@ -310,12 +325,14 @@ export const App: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center justify-center gap-2 text-xs text-slate-500 pt-1">
+            <div className="flex items-center justify-center gap-2 text-xs text-slate-400 pt-1">
               <Sparkles className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span className="truncate">
-                {lang === 'vi'
+              <span className="text-center">
+                {effectiveState.lastMessage && effectiveState.lastMessage.startsWith('✅')
                   ? effectiveState.lastMessage
-                  : 'Ready — Plug in FiiO JA11 via USB to start live DSP tuning.'}
+                  : lang === 'vi'
+                    ? effectiveState.lastMessage
+                    : 'Ready — Plug in FiiO JA11 via USB to start live DSP tuning.'}
               </span>
             </div>
           </div>
