@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag (e.g. v3.2.0)'
+        description: 'Release tag (e.g. v3.3.0)'
         required: true
-        default: 'v3.2.0'
+        default: 'v3.2.6'
 
 permissions:
   contents: write
@@ -21,6 +21,76 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check if CI signing Secrets are configured
+        id: signing_mode
+        env:
+          HAS_KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        run: |
+          if [ "$HAS_KS" = "true" ]; then
+            echo "ci_sign=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ci_sign=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup JDK 17 (for CI APK build when Secrets are configured)
+        if: steps.signing_mode.outputs.ci_sign == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Build & Sign Pure Native APK on GitHub Actions (when Secrets configured)
+        if: steps.signing_mode.outputs.ci_sign == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS="$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)"
+          PLATFORM_JAR="$(ls -d "$SDK_ROOT"/platforms/android-*/android.jar | sort -V | tail -n 1)"
+          VER="$(grep -oP 'android:versionName="\K[^"]+' android/app/src/main/AndroidManifest.xml)"
+
+          rm -rf android/build && mkdir -p android/build/{gen,classes,dex} release
+
+          "$BUILD_TOOLS/aapt2" compile --dir android/app/src/main/res -o android/build/res.zip
+          "$BUILD_TOOLS/aapt2" link \
+            -o android/build/unaligned.apk \
+            -I "$PLATFORM_JAR" \
+            --manifest android/app/src/main/AndroidManifest.xml \
+            --java android/build/gen \
+            -R android/build/res.zip \
+            --auto-add-overlay
+
+          find android/build/gen android/app/src/main/java -name "*.java" > android/build/sources.txt
+          javac --release 17 -encoding UTF-8 -cp "$PLATFORM_JAR" -d android/build/classes @android/build/sources.txt
+
+          "$BUILD_TOOLS/d8" --lib "$PLATFORM_JAR" --min-api 26 --output android/build/dex $(find android/build/classes -name "*.class")
+          (cd android/build/dex && zip -q ../unaligned.apk classes.dex)
+          "$BUILD_TOOLS/zipalign" -f -p 4 android/build/unaligned.apk android/build/aligned.apk
+
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > android/build/release.jks
+          trap 'rm -f android/build/release.jks' EXIT
+
+          export KEY_PASS_FINAL="${ANDROID_KEY_PASS:-$ANDROID_KEYSTORE_PASS}"
+          SIGN_ARGS=(sign --ks android/build/release.jks --ks-pass env:ANDROID_KEYSTORE_PASS --key-pass env:KEY_PASS_FINAL --out "release/JA11-Studio-v${VER}.apk")
+          if [ -n "${ANDROID_KEY_ALIAS:-}" ]; then
+            SIGN_ARGS+=(--ks-key-alias "$ANDROID_KEY_ALIAS")
+          fi
+          SIGN_ARGS+=(android/build/aligned.apk)
+
+          "$BUILD_TOOLS/apksigner" "${SIGN_ARGS[@]}"
+          "$BUILD_TOOLS/apksigner" verify --verbose "release/JA11-Studio-v${VER}.apk"
+          cp -f "release/JA11-Studio-v${VER}.apk" release/JA11-Studio-latest.apk
+
+      - name: Resolve APK assets
+        id: assets
+        run: |
+          VER="$(grep -oP 'android:versionName="\K[^"]+' android/app/src/main/AndroidManifest.xml)"
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release & Attach Signed APK
         uses: softprops/action-gh-release@v2
         with:
@@ -29,19 +99,15 @@ jobs:
           body: |
             ## 🎧 FiiO / JadeAudio JA11 Studio (${{ github.ref_name != 'main' && github.ref_name || inputs.tag_name }})
 
-            Real-time 5-Band Hardware PEQ, Hardware DAC Volume (0–60), Ear Peak Sweep, and Offline/Cloud Preset Studio for **FiiO / JadeAudio JA11** (`KT02H20`) — now with **full English & Vietnamese (`EN | VI`)** bilingual support across Web and Android!
+            Real-time 5-Band Hardware PEQ, Hardware DAC Volume (0–60), Ear Peak Sweep, and Offline/Cloud Preset Studio for **FiiO / JadeAudio JA11** (`KT02H20`) — full **English & Vietnamese (`EN | VI`)** support.
 
-            ### ✨ What's New in v3.2.6
-            - **Dedicated Swipeable Active-Profile Bar on Android EQ & Profiles Tabs:** Long profile names are no longer clipped behind header buttons — now rendered on a full-width horizontally scrollable pill right above the PEQ graph.
-            - **Synced `✓ APPLIED` Detection by Actual 5-Band Curve:** Profiles loaded from PC or another device now automatically highlight as `✓ APPLIED` in Android's Profiles tab and Quick Chips rail when their 5-band parameters match the active JA11 chip curve.
-
-            ### 📱 Android Pure Native App (`JA11-Studio-v3.2.6.apk`)
-            - Download **`JA11-Studio-v3.2.6.apk`** (or **`JA11-Studio-latest.apk`**) under **Assets** below and install directly.
+            ### 📱 Android Pure Native App (`JA11-Studio-v${{ steps.assets.outputs.ver }}.apk`)
+            - Download **`JA11-Studio-v${{ steps.assets.outputs.ver }}.apk`** (or **`JA11-Studio-latest.apk`**) under **Assets** below and install directly.
 
             ### 💻 Web Studio (Desktop Chrome / Edge / Opera)
             - Launch live at [https://hoanfnho7.github.io/ja11-studio/](https://hoanfnho7.github.io/ja11-studio/) — plug in your JA11 and click **Connect**.
           files: |
-            release/JA11-Studio-v3.2.6.apk
+            release/JA11-Studio-v${{ steps.assets.outputs.ver }}.apk
             release/JA11-Studio-latest.apk
           draft: false
           prerelease: false

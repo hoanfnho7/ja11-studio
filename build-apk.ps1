@@ -14,6 +14,17 @@ $buildTools = "$sdkRoot\build-tools\36.0.0"
 $env:JAVA_HOME = $jbrHome
 $env:PATH = "$jbrBin;$env:PATH"
 
+# Load optional local gitignored signing config (android\keystore.local.ps1)
+$localSigningCfg = Join-Path $root "android\keystore.local.ps1"
+if (Test-Path $localSigningCfg) {
+    . $localSigningCfg
+}
+
+# Read versionName directly from AndroidManifest.xml so filenames never go out of sync
+[xml]$manifestXml = Get-Content (Join-Path $root "android\app\src\main\AndroidManifest.xml")
+$versionName = $manifestXml.manifest.GetAttribute("versionName", "http://schemas.android.com/apk/res/android")
+if (-not $versionName) { $versionName = "3.2.6" }
+
 # Remove obsolete WebView bridge if still present
 $legacyBridge = Join-Path $root "android\app\src\main\java\com\ja11studio\app\Ja11UsbBridge.java"
 if (Test-Path $legacyBridge) {
@@ -72,27 +83,50 @@ Write-Host "[5/6] Aligning APK on 4-byte boundary (zipalign)..."
 & "$buildTools\zipalign.exe" -f -p 4 "$buildDir\unaligned.apk" "$buildDir\aligned.apk"
 if ($LASTEXITCODE -ne 0) { throw "zipalign failed" }
 
-Write-Host "[6/6] Signing & verifying JA11-Studio-v3.2.6.apk (APK Signature Scheme v2 + v3)..."
-$keystore = Join-Path $root "android\ja11studio-release.jks"
+Write-Host "[6/6] Signing & verifying JA11-Studio-v$versionName.apk (APK Signature Scheme v2 + v3)..."
+
+$keystore = if ($env:JA11_KEYSTORE_PATH) { $env:JA11_KEYSTORE_PATH } else { "$env:USERPROFILE\AndroidKeystores\hoanfnho7-release.jks" }
 if (-not (Test-Path $keystore)) {
-    & "$jbrBin\keytool.exe" -genkeypair `
-        -v -keystore $keystore `
-        -alias ja11studio `
-        -keyalg RSA -keysize 2048 -validity 10000 `
-        -storepass ja11studio123 -keypass ja11studio123 `
-        -dname "CN=JA11 Studio, OU=Audio, O=JA11Studio, L=HCM, ST=VN, C=VN" | Out-Null
+    throw "Keystore not found at '$keystore'. Set JA11_KEYSTORE_PATH or create android\keystore.local.ps1 (see android\keystore.local.example.ps1)."
 }
 
-$outApk = Join-Path $releaseDir "JA11-Studio-v3.2.6.apk"
+$keyAlias = $env:JA11_KEY_ALIAS
+$ksPass   = $env:JA11_KEYSTORE_PASS
+$keyPass  = $env:JA11_KEY_PASS
+
+if (-not $ksPass) {
+    $sec = Read-Host "Enter Keystore password for $(Split-Path -Leaf $keystore)" -AsSecureString
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
+    try { $ksPass = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+}
+if (-not $keyPass) {
+    $keyPass = $ksPass
+}
+
+$outApk    = Join-Path $releaseDir "JA11-Studio-v$versionName.apk"
 $latestApk = Join-Path $releaseDir "JA11-Studio-latest.apk"
-& "$buildTools\apksigner.bat" sign `
-    --ks $keystore `
-    --ks-key-alias ja11studio `
-    --ks-pass pass:ja11studio123 `
-    --key-pass pass:ja11studio123 `
-    --out $outApk `
-    "$buildDir\aligned.apk"
-if ($LASTEXITCODE -ne 0) { throw "apksigner sign failed" }
+
+$signArgs = @(
+    "sign",
+    "--ks", $keystore,
+    "--ks-pass", "env:JA11_KS_PASS_TMP",
+    "--key-pass", "env:JA11_KEY_PASS_TMP",
+    "--out", $outApk
+)
+if ($keyAlias) {
+    $signArgs += @("--ks-key-alias", $keyAlias)
+}
+$signArgs += "$buildDir\aligned.apk"
+
+$env:JA11_KS_PASS_TMP  = $ksPass
+$env:JA11_KEY_PASS_TMP = $keyPass
+try {
+    & "$buildTools\apksigner.bat" @signArgs
+    if ($LASTEXITCODE -ne 0) { throw "apksigner sign failed (check keystore password / alias)" }
+} finally {
+    Remove-Item Env:\JA11_KS_PASS_TMP -ErrorAction SilentlyContinue
+    Remove-Item Env:\JA11_KEY_PASS_TMP -ErrorAction SilentlyContinue
+}
 
 & "$buildTools\apksigner.bat" verify --verbose $outApk
 if ($LASTEXITCODE -ne 0) { throw "apksigner verify failed" }
