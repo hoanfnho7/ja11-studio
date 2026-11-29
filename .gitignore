@@ -2,6 +2,7 @@
 node_modules/
 dist/
 android/build/
+release/
 
 # Private signing keys & local secrets (NEVER commit!)
 *.jks
@@ -14,11 +15,9 @@ android/build/
 .env
 .env.*
 
-# Local archives & older intermediate APK builds
+# Local archives & signatures
 *.rar
 *.idsig
-release/JA11-Studio-v1.*.apk
-release/JA11-Studio-v2.*.apk
 
 # OS / Editor files
 .DS_Store

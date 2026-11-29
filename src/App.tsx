@@ -281,7 +281,7 @@ export const App: React.FC = () => {
                   className="w-full sm:w-auto px-5 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-medium text-sm transition flex items-center justify-center gap-2"
                 >
                   <Smartphone className="w-4 h-4 text-cyan-400" />
-                  {tr(lang, 'Tải App Android (.APK v3.2.6)', 'Download Android App (.APK v3.2.6)')}
+                  {tr(lang, 'Tải App Android (.APK v3.3.0)', 'Download Android App (.APK v3.3.0)')}
                 </a>
               )}
             </div>

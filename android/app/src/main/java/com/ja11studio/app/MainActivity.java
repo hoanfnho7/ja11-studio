@@ -293,7 +293,7 @@ public class MainActivity extends Activity implements Ja11UsbController.Listener
         brandTv.setSingleLine(true);
         brandTv.setEllipsize(TextUtils.TruncateAt.END);
 
-        topSubtitleTv = UiKit.label(this, "v3.2 • " + tabSubtitle(activeTab), 9.5f, UiKit.C_TEXT_MUTED, UiKit.FONT_MONO);
+        topSubtitleTv = UiKit.label(this, "v3.3 • " + tabSubtitle(activeTab), 9.5f, UiKit.C_TEXT_MUTED, UiKit.FONT_MONO);
         topSubtitleTv.setSingleLine(true);
         topSubtitleTv.setEllipsize(TextUtils.TruncateAt.END);
         titleCol.addView(brandTv);
@@ -549,7 +549,7 @@ public class MainActivity extends Activity implements Ja11UsbController.Listener
     private void selectTab(int idx) {
         activeTab = Math.max(0, Math.min(3, idx));
         HardwareState hw = usbController.getHardwareState();
-        topSubtitleTv.setText(hw.connected ? ("v3.2 • " + tabSubtitle(activeTab)) : I18n.tr("v3.2 • Chờ USB-C DAC", "v3.2 • Waiting USB-C"));
+        topSubtitleTv.setText(hw.connected ? ("v3.3 • " + tabSubtitle(activeTab)) : I18n.tr("v3.3 • Chờ USB-C DAC", "v3.3 • Waiting USB-C"));
         for (int i = 0; i < 4; i++) {
             boolean act = hw.connected && (i == activeTab);
             tabViews[i].setVisibility(act ? View.VISIBLE : View.GONE);
@@ -578,7 +578,7 @@ public class MainActivity extends Activity implements Ja11UsbController.Listener
             abBypassBtn.setVisibility(View.VISIBLE);
             connectGateView.setVisibility(View.GONE);
             bottomNavBarView.setVisibility(View.VISIBLE);
-            topSubtitleTv.setText("v3.2 • " + tabSubtitle(activeTab));
+            topSubtitleTv.setText("v3.3 • " + tabSubtitle(activeTab));
             for (int i = 0; i < 4; i++) {
                 tabViews[i].setVisibility(i == activeTab ? View.VISIBLE : View.GONE);
             }
@@ -589,7 +589,7 @@ public class MainActivity extends Activity implements Ja11UsbController.Listener
             abBypassBtn.setVisibility(View.GONE);
             connectGateView.setVisibility(View.VISIBLE);
             bottomNavBarView.setVisibility(View.GONE);
-            topSubtitleTv.setText(I18n.tr("v3.2 • Chờ USB-C DAC", "v3.2 • Waiting USB-C"));
+            topSubtitleTv.setText(I18n.tr("v3.3 • Chờ USB-C DAC", "v3.3 • Waiting USB-C"));
             gateStatusTv.setText(hw.statusMessage);
             for (int i = 0; i < 4; i++) {
                 tabViews[i].setVisibility(View.GONE);
