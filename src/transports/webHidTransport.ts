@@ -1,3 +1,4 @@
+import { t } from '../core/i18n';
 import { JA11_HID_FILTERS, JA11_PIDS, JA11_VID, REPORT_ID } from '../core/ja11Protocol';
 import { Ja11Transport } from '../core/liveSyncEngine';
 
@@ -84,7 +85,10 @@ export class WebHidTransport implements Ja11Transport {
     const hid = getNavHid();
     if (!hid) {
       throw new Error(
-        'Trình duyệt không hỗ trợ WebHID. Hãy dùng Chrome, Edge hoặc Opera trên PC (hoặc bản APK trên Android).',
+        t(
+          'Trình duyệt không hỗ trợ WebHID. Hãy dùng Chrome, Edge hoặc Opera trên PC (hoặc bản APK trên Android).',
+          'WebHID is not supported in this browser. Please use Chrome, Edge, or Opera on desktop (or the Native Android APK).',
+        ),
       );
     }
 
@@ -111,7 +115,7 @@ export class WebHidTransport implements Ja11Transport {
 
     if (!chosen) {
       if (options?.silentOnly) {
-        throw new Error('JA11 đang khởi động lại cổng USB...');
+        throw new Error(t('JA11 đang khởi động lại cổng USB...', 'JA11 is restarting USB...'));
       }
       const requested = await hid.requestDevice({ filters: JA11_HID_FILTERS });
       chosen = pickJa11VendorControlDevice(requested);
@@ -121,7 +125,9 @@ export class WebHidTransport implements Ja11Transport {
     }
 
     if (!chosen) {
-      throw new Error('Chưa chọn thiết bị FiiO JA11 trong hộp thoại USB.');
+      throw new Error(
+        t('Chưa chọn thiết bị FiiO JA11 trong hộp thoại USB.', 'No FiiO JA11 device selected in the USB picker.'),
+      );
     }
 
     this.device = chosen;
@@ -177,7 +183,7 @@ export class WebHidTransport implements Ja11Transport {
 
   async sendReport(payload: Uint8Array): Promise<void> {
     if (!this.device || !this.device.opened) {
-      throw new Error('Thiết bị JA11 đã ngắt kết nối.');
+      throw new Error(t('Thiết bị JA11 đã ngắt kết nối.', 'JA11 device is disconnected.'));
     }
     const copy = new Uint8Array(payload.byteLength);
     copy.set(payload);

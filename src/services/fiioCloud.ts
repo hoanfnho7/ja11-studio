@@ -1,7 +1,6 @@
 import { decryptFiioBrowserData, encryptFiioBrowserPayload } from '../core/fiioCrypto';
 import { parseAutoEqTxt } from '../core/fiioXml';
 import { PeqBand, PeqProfile, adaptBandsToJa11, normalizeFilterType, normalizeMasterGain } from '../core/ja11Protocol';
-import { isRunningInsideAndroidApk } from '../transports/androidUsbTransport';
 
 const CLOUD_CACHE_KEY = 'ja11_studio_handpicked_cache_v3';
 const CLOUD_SETTINGS_KEY = 'ja11_studio_cloud_settings_v2';
@@ -321,20 +320,6 @@ async function postFiioEndpoint(
   }
 
   const trimmedRelay = settings.relayBaseUrl.trim().replace(/\/+$/, '');
-
-  if (isRunningInsideAndroidApk() && window.Ja11AndroidBridge?.httpPostJson) {
-    const targetHost = trimmedRelay || 'https://fiiocontrol.fiio.com';
-    const rawResp = window.Ja11AndroidBridge.httpPostJson(
-      `${targetHost}${endpointPath}`,
-      JSON.stringify(payload),
-      JSON.stringify({
-        ...headers,
-        Origin: 'https://fiiocontrol.fiio.com',
-        Referer: 'https://fiiocontrol.fiio.com/equalizer/hand-picked',
-      }),
-    );
-    return JSON.parse(rawResp);
-  }
 
   const isLocalDevServer =
     typeof window !== 'undefined' &&

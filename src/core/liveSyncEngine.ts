@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import {
   BAND_COUNT,
   DEFAULT_NEUTRAL_BANDS,
@@ -89,7 +90,7 @@ export class Ja11LiveSyncEngine {
     hardware: {
       connected: false,
       transportName: 'none',
-      productName: 'Chưa kết nối JA11',
+      productName: t('Chưa kết nối JA11', 'JA11 Disconnected'),
       firmwareVersion: '--',
       sampleRate: '--',
       deviceVolume: 36,
@@ -111,7 +112,10 @@ export class Ja11LiveSyncEngine {
     originalPresetBeforePreview: null,
     hasUnsavedRamChanges: false,
     isSyncing: false,
-    lastMessage: 'Sẵn sàng (có thể chỉnh Offline trước hoặc cắm JA11 để nghe Live).',
+    lastMessage: t(
+      'Sẵn sàng — Cắm FiiO JA11 vào cổng USB để bắt đầu chỉnh DSP trực tiếp.',
+      'Ready — Plug in FiiO JA11 via USB to start live DSP tuning.',
+    ),
   };
 
   constructor(commandGapMs = DEFAULT_COMMAND_GAP_MS) {
@@ -145,12 +149,12 @@ export class Ja11LiveSyncEngine {
    * plus minimum gap pacing so commands execute deterministically without dropping or resetting USB.
    */
   private async sendAndListen(packet: Uint8Array, ackTimeoutMs = 450): Promise<void> {
-    if (!this.transport) throw new Error('JA11 chưa kết nối.');
+    if (!this.transport) throw new Error(t('JA11 chưa kết nối.', 'JA11 is not connected.'));
     const elapsed = performance.now() - this.lastSentAt;
     if (elapsed < this.commandGapMs) {
       await sleep(this.commandGapMs - elapsed);
     }
-    if (!this.transport) throw new Error('JA11 đã ngắt kết nối.');
+    if (!this.transport) throw new Error(t('JA11 đã ngắt kết nối.', 'JA11 disconnected.'));
 
     const cmd = packet[4];
     const ackPromise = new Promise<void>((resolve) => {
@@ -189,7 +193,10 @@ export class Ja11LiveSyncEngine {
       this.lastTransportFactory = prevFactory;
     }
     if (!options?.silentOnly) {
-      this.emit({ isSyncing: true, lastMessage: 'Đang mở kết nối USB tới FiiO JA11...' });
+      this.emit({
+        isSyncing: true,
+        lastMessage: t('Đang mở kết nối USB tới FiiO JA11...', 'Opening USB connection to FiiO JA11...'),
+      });
     }
 
     try {
@@ -221,10 +228,18 @@ export class Ja11LiveSyncEngine {
         };
         this.emit({
           isSyncing: false,
-          lastMessage: '✅ Đã lưu cứng vào chip Flash JA11 & tự động kết nối lại thành công!',
+          lastMessage: t(
+            '✅ Đã lưu cứng vào chip Flash JA11 & tự động kết nối lại thành công!',
+            '✅ Saved to JA11 Flash ROM & auto-reconnected!',
+          ),
         });
       } else {
-        this.emit({ lastMessage: 'Đã kết nối! Đang đọc cấu hình hiện tại từ JA11...' });
+        this.emit({
+          lastMessage: t(
+            'Đã kết nối! Đang đọc cấu hình hiện tại từ JA11...',
+            'Connected! Reading current DSP state from JA11...',
+          ),
+        });
         await this.readFullDeviceState(true);
       }
     } catch (err) {
@@ -233,7 +248,7 @@ export class Ja11LiveSyncEngine {
         const msg = err instanceof Error ? err.message : String(err);
         this.emit({
           isSyncing: false,
-          lastMessage: `Không thể kết nối JA11: ${msg}`,
+          lastMessage: t(`Không thể kết nối JA11: ${msg}`, `Failed to connect JA11: ${msg}`),
         });
       }
       throw err;
@@ -263,7 +278,7 @@ export class Ja11LiveSyncEngine {
       savedFlashSnapshot: null,
       originalPresetBeforePreview: null,
       isSyncing: false,
-      lastMessage: 'Đã ngắt kết nối JA11.',
+      lastMessage: t('Đã ngắt kết nối JA11.', 'Disconnected from JA11.'),
     });
   }
 
@@ -280,19 +295,26 @@ export class Ja11LiveSyncEngine {
     this.expectingUsbRestart = false;
     const myGen = ++this.reconnectGeneration;
 
-    // IMPORTANT:
-    // - After Mic (0x12) or UAC (0x20), Windows tears down & re-enumerates USB Audio + HID descriptors
-    //   (and UAC changes PID 0x0102 <-> 0x0101). Hammering silent HID open() during Windows PnP causes
-    //   severe Chrome WebHID IPC lag & zombie handles! Let the user click "Connect JA11" cleanly once reboot finishes.
-    // - Only attempt gentle silent reconnect for SPI Flash save (0x19), where the USB PID/descriptors stay identical.
     const statusMsg =
       restartReason === 'flash'
-        ? 'Chip JA11 đang chớp khởi động lại (~1s) sau khi ghi Flash — đang tự kết nối lại...'
+        ? t(
+            'Chip JA11 đang chớp khởi động lại (~1s) sau khi ghi Flash — đang tự kết nối lại...',
+            'JA11 is briefly rebooting (~1s) after Flash save — reconnecting...',
+          )
         : restartReason === 'mic'
-          ? '✅ Đã đổi Inline Mic — JA11 vừa khởi động lại USB. Chờ ~2 giây rồi bấm "Kết nối JA11".'
+          ? t(
+              '✅ Đã đổi Inline Mic — JA11 vừa khởi động lại USB. Chờ ~2 giây rồi bấm "Kết nối JA11".',
+              '✅ Inline Mic updated — JA11 restarted USB. Wait ~2s then click "Connect JA11".',
+            )
           : restartReason === 'uac'
-            ? '✅ Đã gửi lệnh đổi chuẩn UAC — JA11 vừa khởi động lại USB (đổi PID). Chờ ~2 giây rồi bấm "Kết nối JA11" để chọn lại thiết bị.'
-            : 'JA11 vừa ngắt kết nối USB. Bấm Kết nối FiiO JA11 để kết nối lại.';
+            ? t(
+                '✅ Đã gửi lệnh đổi chuẩn UAC — JA11 vừa khởi động lại USB (đổi PID). Chờ ~2 giây rồi bấm "Kết nối JA11" để chọn lại thiết bị.',
+                '✅ UAC mode command sent — JA11 restarted USB (PID changed). Wait ~2s then click "Connect JA11".',
+              )
+            : t(
+                'JA11 vừa ngắt kết nối USB. Bấm Kết nối FiiO JA11 để kết nối lại.',
+                'JA11 USB disconnected. Click Connect FiiO JA11 to reconnect.',
+              );
 
     this.emit({
       hardware: {
@@ -329,7 +351,10 @@ export class Ja11LiveSyncEngine {
         isSyncing: false,
         savedFlashSnapshot: null,
         originalPresetBeforePreview: null,
-        lastMessage: 'Đã ghi Flash xong! Bấm "Kết nối FiiO JA11" để tiếp tục chỉnh.',
+        lastMessage: t(
+          'Đã ghi Flash xong! Bấm "Kết nối FiiO JA11" để tiếp tục chỉnh.',
+          'Flash save complete! Click "Connect FiiO JA11" to continue.',
+        ),
       });
     }
   }
@@ -436,8 +461,11 @@ export class Ja11LiveSyncEngine {
     this.emit({
       isSyncing: false,
       lastMessage: captureSnapshot
-        ? 'Đã đồng bộ & sao lưu Profile gốc — kéo thả đồ thị hoặc chọn Chế độ để nghe ngay!'
-        : 'Đã đồng bộ trạng thái từ JA11.',
+        ? t(
+            'Đã đồng bộ & sao lưu Profile gốc — kéo thả đồ thị hoặc chọn Chế độ để nghe ngay!',
+            'Synced & backed up chip curve — drag nodes or pick any profile for instant live RAM audio!',
+          )
+        : t('Đã đồng bộ trạng thái từ JA11.', 'Synced state from JA11.'),
     });
   }
 
@@ -469,11 +497,22 @@ export class Ja11LiveSyncEngine {
           livePeq: { masterGain: 0, bands: cloneSnapshot({ masterGain: 0, bands: DEFAULT_NEUTRAL_BANDS }).bands },
         };
       }
-      this.emit({ lastMessage: `Đã chọn chế độ ${modeName} (cắm JA11 để áp dụng phần cứng).` });
+      this.emit({
+        lastMessage: t(
+          `Đã chọn chế độ ${modeName} (cắm JA11 để áp dụng phần cứng).`,
+          `Selected ${modeName} (connect JA11 to apply).`,
+        ),
+      });
       return;
     }
 
-    this.emit({ isSyncing: true, lastMessage: `Đang chuyển JA11 sang chế độ "${modeName}" & đọc thông số...` });
+    this.emit({
+      isSyncing: true,
+      lastMessage: t(
+        `Đang chuyển JA11 sang chế độ "${modeName}" & đọc thông số...`,
+        `Switching JA11 to "${modeName}" & syncing curve...`,
+      ),
+    });
 
     try {
       await this.sendAndListen(setEqPresetPacket(presetCode));
@@ -495,13 +534,17 @@ export class Ja11LiveSyncEngine {
         isSyncing: false,
         lastMessage:
           presetCode === 4
-            ? 'Đã tắt EQ (Bypass phẳng 0 dB).'
-            : `Đã kích hoạt chế độ "${modeName}" trên JA11 và hiển thị đáp tuyến lên đồ thị!`,
+            ? t('Đã tắt EQ (Bypass phẳng 0 dB).', 'EQ Off (Flat 0 dB Hardware Bypass).')
+            : t(
+                `Đã kích hoạt chế độ "${modeName}" trên JA11 và hiển thị đáp tuyến lên đồ thị!`,
+                `Activated "${modeName}" on JA11 and synced response curve!`,
+              ),
       });
     } catch (err) {
+      const m = err instanceof Error ? err.message : String(err);
       this.emit({
         isSyncing: false,
-        lastMessage: `Lỗi chuyển chế độ ${modeName}: ${err instanceof Error ? err.message : String(err)}`,
+        lastMessage: t(`Lỗi chuyển chế độ ${modeName}: ${m}`, `Failed to switch mode ${modeName}: ${m}`),
       });
     }
   }
@@ -560,8 +603,11 @@ export class Ja11LiveSyncEngine {
     };
     this.emit({
       lastMessage: this.state.hardware.connected
-        ? `Đang nạp Profile "${label || 'Custom'}" lên RAM JA11...`
-        : `Đã nạp "${label || 'Custom'}" lên bàn chỉnh (Cắm JA11 để nghe Live).`,
+        ? t(`Đang nạp Profile "${label || 'Custom'}" lên RAM JA11...`, `Loading "${label || 'Custom'}" into JA11 RAM...`)
+        : t(
+            `Đã nạp "${label || 'Custom'}" lên bàn chỉnh (Cắm JA11 để nghe Live).`,
+            `Loaded "${label || 'Custom'}" (connect JA11 for live audio).`,
+          ),
     });
 
     if (this.transport && this.state.hardware.connected) {
@@ -578,7 +624,14 @@ export class Ja11LiveSyncEngine {
       } else {
         this.dirtyMasterGain = null;
       }
-      void this.runLivePump(label ? `Đang nghe thử Live trên RAM: "${label}" (Chưa ghi đè gốc)` : undefined);
+      void this.runLivePump(
+        label
+          ? t(
+              `Đang nghe thử Live trên RAM: "${label}" (Chưa ghi đè gốc)`,
+              `Live RAM preview active: "${label}" (Flash untouched)`,
+            )
+          : undefined,
+      );
     }
   }
 
@@ -656,7 +709,7 @@ export class Ja11LiveSyncEngine {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      this.emit({ lastMessage: `Lỗi truyền gói tin Live: ${msg}` });
+      this.emit({ lastMessage: t(`Lỗi truyền gói tin Live: ${msg}`, `Live HID stream error: ${msg}`) });
     } finally {
       this.pumpRunning = false;
     }
@@ -664,7 +717,7 @@ export class Ja11LiveSyncEngine {
 
   async revertToSavedSnapshot(): Promise<void> {
     if (!this.state.savedFlashSnapshot) {
-      this.applySnapshotLive({ masterGain: 0, bands: DEFAULT_NEUTRAL_BANDS }, 'Mặc định phẳng (0 dB)');
+      this.applySnapshotLive({ masterGain: 0, bands: DEFAULT_NEUTRAL_BANDS }, t('Mặc định phẳng (0 dB)', 'Flat Reference (0 dB)'));
       return;
     }
 
@@ -674,11 +727,16 @@ export class Ja11LiveSyncEngine {
       this.state.originalPresetBeforePreview !== 3
     ) {
       await this.setEqMode(this.state.originalPresetBeforePreview);
-      this.emit({ lastMessage: 'Đã khôi phục nguyên trạng Chế độ gốc (không hề bị ghi đè)!' });
+      this.emit({
+        lastMessage: t(
+          'Đã khôi phục nguyên trạng Chế độ gốc (không hề bị ghi đè)!',
+          'Reverted to original chip mode (untouched)!',
+        ),
+      });
       return;
     }
 
-    this.applySnapshotLive(snap, 'Profile gốc trong JA11');
+    this.applySnapshotLive(snap, t('Profile gốc trong JA11', 'Original JA11 Curve'));
   }
 
   /**
@@ -688,7 +746,7 @@ export class Ja11LiveSyncEngine {
    */
   async commitToFlash(): Promise<void> {
     if (!this.transport || !this.state.hardware.connected) {
-      throw new Error('Chưa kết nối JA11 qua USB.');
+      throw new Error(t('Chưa kết nối JA11 qua USB.', 'JA11 is not connected via USB.'));
     }
 
     while (this.pumpRunning) {
@@ -698,7 +756,13 @@ export class Ja11LiveSyncEngine {
     const activePreset = this.state.hardware.eqPreset;
     const modeName = EQ_PRESET_NAMES[activePreset] ?? `Mode ${activePreset}`;
     const snap = cloneSnapshot(this.state.livePeq);
-    this.emit({ isSyncing: true, lastMessage: `Đang ghi cứng chế độ "${modeName}" vào chip nhớ Flash JA11...` });
+    this.emit({
+      isSyncing: true,
+      lastMessage: t(
+        `Đang ghi cứng chế độ "${modeName}" vào chip nhớ Flash JA11...`,
+        `Committing "${modeName}" permanently to JA11 SPI Flash...`,
+      ),
+    });
 
     if (activePreset === 3) {
       for (let i = 0; i < BAND_COUNT; i++) {
@@ -731,7 +795,10 @@ export class Ja11LiveSyncEngine {
       this.expectingUsbRestart = false;
       this.emit({
         isSyncing: false,
-        lastMessage: `✅ Đã lưu cứng chế độ "${modeName}" vào bộ nhớ Flash JA11!`,
+        lastMessage: t(
+          `✅ Đã lưu cứng chế độ "${modeName}" vào bộ nhớ Flash JA11!`,
+          `✅ Saved "${modeName}" permanently to JA11 Flash ROM!`,
+        ),
       });
     }
   }
@@ -750,8 +817,14 @@ export class Ja11LiveSyncEngine {
       hardware: { ...this.state.hardware, inlineControl: enabled },
       isSyncing: true,
       lastMessage: enabled
-        ? 'Đang BẬT Inline Mic — JA11 sẽ tự khởi động lại USB (~2 giây)...'
-        : 'Đang TẮT Inline Mic — JA11 sẽ tự khởi động lại USB (~2 giây)...',
+        ? t(
+            'Đang BẬT Inline Mic — JA11 sẽ tự khởi động lại USB (~2 giây)...',
+            'Enabling Inline Mic — JA11 will restart USB (~2s)...',
+          )
+        : t(
+            'Đang TẮT Inline Mic — JA11 sẽ tự khởi động lại USB (~2 giây)...',
+            'Disabling Inline Mic — JA11 will restart USB (~2s)...',
+          ),
     });
 
     const activeTransport = this.transport;
@@ -792,8 +865,14 @@ export class Ja11LiveSyncEngine {
       isSyncing: true,
       lastMessage:
         target === 0
-          ? 'Đang chuyển sang UAC 1.0 (PID 0x0101) — chờ JA11 khởi động lại USB rồi bấm Kết nối lại...'
-          : 'Đang chuyển sang UAC 2.0 (PID 0x0102) — chờ JA11 khởi động lại USB rồi bấm Kết nối lại...',
+          ? t(
+              'Đang chuyển sang UAC 1.0 (PID 0x0101) — chờ JA11 khởi động lại USB rồi bấm Kết nối lại...',
+              'Switching to UAC 1.0 (PID 0x0101) — wait for USB restart then click Connect...',
+            )
+          : t(
+              'Đang chuyển sang UAC 2.0 (PID 0x0102) — chờ JA11 khởi động lại USB rồi bấm Kết nối lại...',
+              'Switching to UAC 2.0 (PID 0x0102) — wait for USB restart then click Connect...',
+            ),
     });
 
     const activeTransport = this.transport;
@@ -825,22 +904,35 @@ export class Ja11LiveSyncEngine {
     this.dirtyMasterGain = null;
 
     if (!this.transport || !this.state.hardware.connected) {
-      this.applySnapshotLive({ masterGain: 0, bands: DEFAULT_NEUTRAL_BANDS }, 'Khôi phục mặc định (0 dB)');
+      this.applySnapshotLive(
+        { masterGain: 0, bands: DEFAULT_NEUTRAL_BANDS },
+        t('Khôi phục mặc định (0 dB)', 'Factory Default (0 dB)'),
+      );
       return;
     }
 
-    this.emit({ isSyncing: true, lastMessage: 'Đang khôi phục thông số PEQ xuất xưởng cho JA11...' });
+    this.emit({
+      isSyncing: true,
+      lastMessage: t(
+        'Đang khôi phục thông số PEQ xuất xưởng cho JA11...',
+        'Resetting JA11 PEQ to factory flat...',
+      ),
+    });
     try {
       await this.sendAndListen(encodeFactoryResetPeqPacket());
       await this.readEqCurveFromDevice();
       this.emit({
         isSyncing: false,
-        lastMessage: 'Đã khôi phục thông số EQ xuất xưởng trên JA11!',
+        lastMessage: t(
+          'Đã khôi phục thông số EQ xuất xưởng trên JA11!',
+          'Factory PEQ reset complete on JA11!',
+        ),
       });
     } catch (err) {
+      const m = err instanceof Error ? err.message : String(err);
       this.emit({
         isSyncing: false,
-        lastMessage: `Lỗi khôi phục gốc: ${err instanceof Error ? err.message : String(err)}`,
+        lastMessage: t(`Lỗi khôi phục gốc: ${m}`, `Factory reset error: ${m}`),
       });
     }
   }

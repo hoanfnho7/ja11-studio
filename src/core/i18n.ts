@@ -24,6 +24,14 @@ export function saveLang(lang: Lang): void {
   }
 }
 
+export function getCurrentLang(): Lang {
+  return detectInitialLang();
+}
+
 export function tr(lang: Lang, vi: string, en: string): string {
   return lang === 'vi' ? vi : en;
+}
+
+export function t(vi: string, en: string): string {
+  return tr(getCurrentLang(), vi, en);
 }

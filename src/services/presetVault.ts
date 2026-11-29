@@ -1,7 +1,6 @@
 import { BUILTIN_PROFILES } from '../core/defaultPresets';
 import { serializeFiioXml } from '../core/fiioXml';
 import { PeqProfile, PeqSnapshot, cloneSnapshot, snapshotsEqual } from '../core/ja11Protocol';
-import { isRunningInsideAndroidApk } from '../transports/androidUsbTransport';
 
 const VAULT_STORAGE_KEY = 'ja11_studio_vault_v1';
 const VAULT_VER_KEY = 'ja11_studio_vault_ver';
@@ -107,11 +106,6 @@ export function findMatchingVaultProfile(
 export function downloadProfileAsFiioXml(profile: Pick<PeqProfile, 'name' | 'description' | 'masterGain' | 'bands'>) {
   const xml = serializeFiioXml(profile);
   const safeFile = `${(profile.name || 'JA11_Custom').replace(/[<>:"/\\|?*]+/g, '_')}.xml`;
-
-  if (isRunningInsideAndroidApk() && window.Ja11AndroidBridge?.saveExportFile) {
-    const ok = window.Ja11AndroidBridge.saveExportFile(safeFile, xml, 'application/xml');
-    if (ok) return;
-  }
 
   const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
   const url = URL.createObjectURL(blob);

@@ -23,7 +23,6 @@ import { Lang, detectInitialLang, saveLang, tr } from './core/i18n';
 import { DEFAULT_NEUTRAL_BANDS, EQ_PRESET_NAMES, FilterType, PeqProfile } from './core/ja11Protocol';
 import { EngineState, ja11Engine } from './core/liveSyncEngine';
 import { findMatchingVaultProfile, upsertVaultProfile } from './services/presetVault';
-import { AndroidUsbTransport, isRunningInsideAndroidApk } from './transports/androidUsbTransport';
 import { WebHidTransport } from './transports/webHidTransport';
 
 export const App: React.FC = () => {
@@ -99,8 +98,7 @@ export const App: React.FC = () => {
 
   const handleConnect = async () => {
     try {
-      const makeTransport = () =>
-        isRunningInsideAndroidApk() ? new AndroidUsbTransport() : new WebHidTransport();
+      const makeTransport = () => new WebHidTransport();
       await ja11Engine.connectWith(makeTransport(), makeTransport);
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
@@ -254,7 +252,7 @@ export const App: React.FC = () => {
               </p>
             </div>
 
-            {!webHidAvailable && !isRunningInsideAndroidApk() && (
+            {!webHidAvailable && (
               <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
                 {tr(
                   lang,
@@ -273,17 +271,15 @@ export const App: React.FC = () => {
                 {tr(lang, 'Kết nối FiiO JA11 ngay', 'Connect FiiO JA11')}
               </button>
 
-              {!isRunningInsideAndroidApk() && (
-                <a
-                  href="https://github.com/hoanfnho7/ja11-studio/releases/latest/download/JA11-Studio-latest.apk"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full sm:w-auto px-5 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-medium text-sm transition flex items-center justify-center gap-2"
-                >
-                  <Smartphone className="w-4 h-4 text-cyan-400" />
-                  {tr(lang, 'Tải App Android (.APK v3.3.0)', 'Download Android App (.APK v3.3.0)')}
-                </a>
-              )}
+              <a
+                href="https://github.com/hoanfnho7/ja11-studio/releases/latest/download/JA11-Studio-latest.apk"
+                target="_blank"
+                rel="noreferrer"
+                className="w-full sm:w-auto px-5 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-medium text-sm transition flex items-center justify-center gap-2"
+              >
+                <Smartphone className="w-4 h-4 text-cyan-400" />
+                {tr(lang, 'Tải App Android (.APK v3.3.0)', 'Download Android App (.APK v3.3.0)')}
+              </a>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 text-left text-xs">

@@ -3,7 +3,6 @@ import { Usb, Unplug, RotateCcw, Save, Smartphone, Mic, MicOff, Cpu, Languages }
 import { Lang, tr } from '../core/i18n';
 import { EQ_PRESET_NAMES, UAC_MODE_NAMES } from '../core/ja11Protocol';
 import { EngineState } from '../core/liveSyncEngine';
-import { isRunningInsideAndroidApk } from '../transports/androidUsbTransport';
 
 interface Props {
   lang: Lang;
@@ -171,18 +170,16 @@ export const HardwareControlBar: React.FC<Props> = ({
             <span>{lang === 'vi' ? 'VI' : 'EN'}</span>
           </button>
 
-          {!isRunningInsideAndroidApk() && (
-            <a
-              href="https://github.com/hoanfnho7/ja11-studio/releases/latest/download/JA11-Studio-latest.apk"
-              target="_blank"
-              rel="noreferrer"
-              title={tr(lang, 'Tải App Android Native mới nhất (.APK v3.3.0)', 'Download Latest Native Android App (.APK v3.3.0)')}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-cyan-500/35 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 transition inline-flex items-center gap-1 whitespace-nowrap"
-            >
-              <Smartphone className="w-3.5 h-3.5" />
-              <span className="hidden 2xl:inline">APK v3.3.0</span>
-            </a>
-          )}
+          <a
+            href="https://github.com/hoanfnho7/ja11-studio/releases/latest/download/JA11-Studio-latest.apk"
+            target="_blank"
+            rel="noreferrer"
+            title={tr(lang, 'Tải App Android Native mới nhất (.APK v3.3.0)', 'Download Latest Native Android App (.APK v3.3.0)')}
+            className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-cyan-500/35 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 transition inline-flex items-center gap-1 whitespace-nowrap"
+          >
+            <Smartphone className="w-3.5 h-3.5" />
+            <span className="hidden 2xl:inline">APK v3.3.0</span>
+          </a>
 
           {!hardware.connected ? (
             <button
