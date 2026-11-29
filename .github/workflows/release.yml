@@ -21,31 +21,38 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check if CI signing Secrets are configured
+      - name: Check whether local APK exists (prefer local build, fallback to CI Secrets)
         id: signing_mode
         env:
-          HAS_KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_KS: ${{ secrets.KEYSTORE_BASE64 != '' }}
         run: |
-          if [ "$HAS_KS" = "true" ]; then
+          VER="$(grep -oP 'android:versionName="\K[^"]+' android/app/src/main/AndroidManifest.xml)"
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          if [ -f "release/JA11-Studio-v${VER}.apk" ]; then
+            echo "Found locally built release/JA11-Studio-v${VER}.apk -> skipping CI rebuild."
+            cp -f "release/JA11-Studio-v${VER}.apk" release/JA11-Studio-latest.apk
+            echo "ci_sign=false" >> "$GITHUB_OUTPUT"
+          elif [ "$HAS_KS" = "true" ]; then
+            echo "No local APK for v${VER} -> will build & sign via GitHub Secrets."
             echo "ci_sign=true" >> "$GITHUB_OUTPUT"
           else
             echo "ci_sign=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Setup JDK 17 (for CI APK build when Secrets are configured)
+      - name: Setup JDK 17 (for CI APK build when local APK is absent)
         if: steps.signing_mode.outputs.ci_sign == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Build & Sign Pure Native APK on GitHub Actions (when Secrets configured)
+      - name: Build & Sign Pure Native APK on GitHub Actions (fallback when local APK is absent)
         if: steps.signing_mode.outputs.ci_sign == 'true'
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
@@ -71,13 +78,13 @@ jobs:
           (cd android/build/dex && zip -q ../unaligned.apk classes.dex)
           "$BUILD_TOOLS/zipalign" -f -p 4 android/build/unaligned.apk android/build/aligned.apk
 
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > android/build/release.jks
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > android/build/release.jks
           trap 'rm -f android/build/release.jks' EXIT
 
-          export KEY_PASS_FINAL="${ANDROID_KEY_PASS:-$ANDROID_KEYSTORE_PASS}"
-          SIGN_ARGS=(sign --ks android/build/release.jks --ks-pass env:ANDROID_KEYSTORE_PASS --key-pass env:KEY_PASS_FINAL --out "release/JA11-Studio-v${VER}.apk")
-          if [ -n "${ANDROID_KEY_ALIAS:-}" ]; then
-            SIGN_ARGS+=(--ks-key-alias "$ANDROID_KEY_ALIAS")
+          export KEY_PASS_FINAL="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          SIGN_ARGS=(sign --ks android/build/release.jks --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASS_FINAL --out "release/JA11-Studio-v${VER}.apk")
+          if [ -n "${KEY_ALIAS:-}" ]; then
+            SIGN_ARGS+=(--ks-key-alias "$KEY_ALIAS")
           fi
           SIGN_ARGS+=(android/build/aligned.apk)
 
