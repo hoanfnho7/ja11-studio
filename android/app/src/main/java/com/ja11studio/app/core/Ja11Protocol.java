@@ -242,15 +242,9 @@ public final class Ja11Protocol {
                 if (avail >= 8) {
                     int b6 = raw[offset + 6] & 0xFF;
                     int b7 = raw[offset + 7] & 0xFF;
-                    float db;
-                    if (b6 == 0xFF) {
-                        int rawBe = (b6 << 8) | b7;
-                        db = (rawBe - 0x10000) / 10f;
-                    } else {
-                        int rawLe = (b7 << 8) | b6;
-                        int signedLe = rawLe > 0x7FFF ? rawLe - 0x10000 : rawLe;
-                        db = signedLe / 2560f;
-                    }
+                    int rawLe = (b7 << 8) | b6;
+                    int signedLe = rawLe > 0x7FFF ? rawLe - 0x10000 : rawLe;
+                    float db = signedLe / 2560f;
                     out.floatVal = PeqModels.round1(Math.max(-12f, Math.min(12f, db)));
                     return out;
                 }

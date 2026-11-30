@@ -798,10 +798,15 @@ public final class Ja11UsbController {
 
     private void readEqCurveInternal() {
         if (connection == null) return;
-        sendPacketAndWaitAckInternal(Ja11Protocol.requestMasterGainPacket(), 300L);
+        // Retry once if any band or Master Gain ACK dropped right after USB plug-in
+        if (!sendPacketAndWaitAckInternal(Ja11Protocol.requestMasterGainPacket(), 360L) && connection != null) {
+            sendPacketAndWaitAckInternal(Ja11Protocol.requestMasterGainPacket(), 420L);
+        }
         for (int i = 0; i < 5; i++) {
             if (connection == null) break;
-            sendPacketAndWaitAckInternal(Ja11Protocol.requestBandPacket(i), 300L);
+            if (!sendPacketAndWaitAckInternal(Ja11Protocol.requestBandPacket(i), 360L) && connection != null) {
+                sendPacketAndWaitAckInternal(Ja11Protocol.requestBandPacket(i), 420L);
+            }
         }
         synchronized (stateLock) {
             lastSentRamSnapshot = livePeq;

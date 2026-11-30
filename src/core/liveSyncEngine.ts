@@ -148,7 +148,7 @@ export class Ja11LiveSyncEngine {
    * Sends a HID report and waits for the JA11's acknowledgement inputreport (like FiiO's sendReportAndListen)
    * plus minimum gap pacing so commands execute deterministically without dropping or resetting USB.
    */
-  private async sendAndListen(packet: Uint8Array, ackTimeoutMs = 450): Promise<void> {
+  private async sendAndListen(packet: Uint8Array, ackTimeoutMs = 450): Promise<boolean> {
     if (!this.transport) throw new Error(t('JA11 chưa kết nối.', 'JA11 is not connected.'));
     const elapsed = performance.now() - this.lastSentAt;
     if (elapsed < this.commandGapMs) {
@@ -157,24 +157,25 @@ export class Ja11LiveSyncEngine {
     if (!this.transport) throw new Error(t('JA11 đã ngắt kết nối.', 'JA11 disconnected.'));
 
     const cmd = packet[4];
-    const ackPromise = new Promise<void>((resolve) => {
+    const ackPromise = new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => {
         if (this.pendingAck?.resolve === done) {
           this.pendingAck = null;
         }
-        resolve();
+        resolve(false);
       }, Math.min(ackTimeoutMs, Math.max(40, this.commandGapMs * 4)));
 
       const done = () => {
         clearTimeout(timer);
-        resolve();
+        resolve(true);
       };
       this.pendingAck = { command: cmd, resolve: done };
     });
 
     await this.transport.sendReport(packet);
-    await ackPromise;
+    const acked = await ackPromise;
     this.lastSentAt = performance.now();
+    return acked;
   }
 
   async connectWith(
@@ -414,10 +415,16 @@ export class Ja11LiveSyncEngine {
 
   async readEqCurveFromDevice(): Promise<void> {
     if (!this.transport) return;
-    await this.sendAndListen(requestMasterGainPacket());
+    const gotMg = await this.sendAndListen(requestMasterGainPacket());
+    if (!gotMg && this.transport) {
+      await this.sendAndListen(requestMasterGainPacket());
+    }
     for (let i = 0; i < BAND_COUNT; i++) {
       if (!this.transport) break;
-      await this.sendAndListen(requestBandPacket(i));
+      const gotBand = await this.sendAndListen(requestBandPacket(i));
+      if (!gotBand && this.transport) {
+        await this.sendAndListen(requestBandPacket(i));
+      }
     }
     this.lastSentRamSnapshot = cloneSnapshot(this.state.livePeq);
   }

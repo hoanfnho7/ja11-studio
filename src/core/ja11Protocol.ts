@@ -158,16 +158,25 @@ export function adaptBandsToJa11(rawBands: Partial<PeqBand>[]): {
   };
 }
 
-export function snapshotsEqual(a: PeqSnapshot, b: PeqSnapshot): boolean {
-  if (normalizeMasterGain(a.masterGain) !== normalizeMasterGain(b.masterGain)) return false;
+export function bandsMatchWithTolerance(a: PeqSnapshot, b: PeqSnapshot): boolean {
   for (let i = 0; i < BAND_COUNT; i++) {
     const ba = normalizeBand(a.bands[i]);
     const bb = normalizeBand(b.bands[i]);
-    if (ba.type !== bb.type || ba.freq !== bb.freq || ba.gain !== bb.gain || ba.q !== bb.q) {
+    if (
+      ba.type !== bb.type ||
+      Math.abs(ba.freq - bb.freq) > 1 ||
+      Math.abs(ba.gain - bb.gain) > 0.11 ||
+      Math.abs(ba.q - bb.q) > 0.025
+    ) {
       return false;
     }
   }
   return true;
+}
+
+export function snapshotsEqual(a: PeqSnapshot, b: PeqSnapshot): boolean {
+  if (Math.abs(normalizeMasterGain(a.masterGain) - normalizeMasterGain(b.masterGain)) > 0.11) return false;
+  return bandsMatchWithTolerance(a, b);
 }
 
 export function cloneSnapshot(s: PeqSnapshot): PeqSnapshot {
@@ -323,15 +332,9 @@ export function parseInputReport(input: Uint8Array | ArrayBuffer): ParsedJa11Res
   if (command === COMMANDS.MASTER_GAIN && data.length >= 8) {
     const b6 = data[6];
     const b7 = data[7];
-    let db: number;
-    if (b6 === 0xff) {
-      const rawBe = (b6 << 8) | b7;
-      db = (rawBe - 0x10000) / 10;
-    } else {
-      const rawLe = (b7 << 8) | b6;
-      const signedLe = rawLe > 0x7fff ? rawLe - 0x10000 : rawLe;
-      db = signedLe / 2560;
-    }
+    const rawLe = (b7 << 8) | b6;
+    const signedLe = rawLe > 0x7fff ? rawLe - 0x10000 : rawLe;
+    const db = signedLe / 2560;
     return { type: 'masterGain', value: normalizeMasterGain(db) };
   }
   if (command === COMMANDS.EQ_BAND && data.length >= 14) {

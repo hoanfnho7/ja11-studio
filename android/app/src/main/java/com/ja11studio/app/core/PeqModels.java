@@ -69,9 +69,9 @@ public final class PeqModels {
         public boolean sameValues(PeqBand other) {
             if (other == null) return false;
             return this.type == other.type
-                    && this.freq == other.freq
-                    && Math.abs(this.gain - other.gain) < 0.05f
-                    && Math.abs(this.q - other.q) < 0.005f;
+                    && Math.abs(this.freq - other.freq) <= 1
+                    && Math.abs(this.gain - other.gain) <= 0.11f
+                    && Math.abs(this.q - other.q) <= 0.025f;
         }
     }
 
@@ -126,13 +126,18 @@ public final class PeqModels {
             return new PeqSnapshot(masterGain, copy);
         }
 
-        public boolean sameValues(PeqSnapshot other) {
+        public boolean sameBands(PeqSnapshot other) {
             if (other == null) return false;
-            if (Math.abs(this.masterGain - other.masterGain) >= 0.05f) return false;
             for (int i = 0; i < 5; i++) {
                 if (!this.bands[i].sameValues(other.bands[i])) return false;
             }
             return true;
+        }
+
+        public boolean sameValues(PeqSnapshot other) {
+            if (other == null) return false;
+            if (Math.abs(this.masterGain - other.masterGain) > 0.11f) return false;
+            return sameBands(other);
         }
     }
 

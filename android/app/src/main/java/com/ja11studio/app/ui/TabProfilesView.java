@@ -417,16 +417,25 @@ public final class TabProfilesView extends LinearLayout {
         String label = controller.getActiveProfileLabel();
         boolean bypassed = (hw.eqPreset == 4);
 
-        // Identify matched profile by actual 5-band values so PC <-> Android synced profiles show cleanly!
+        // Identify matched profile by exact values first, or 5-band curve match even if Preamp was adjusted!
         String displayName = label;
         boolean matchedByCurve = false;
         if (!bypassed) {
+            PeqProfile bandsOnly = null;
             for (PeqProfile p : vaultProfiles) {
-                if (p != null && p.snapshot != null && p.snapshot.sameValues(live)) {
-                    displayName = p.name;
-                    matchedByCurve = true;
-                    break;
+                if (p != null && p.snapshot != null) {
+                    if (p.snapshot.sameValues(live)) {
+                        displayName = p.name;
+                        matchedByCurve = true;
+                        break;
+                    } else if (bandsOnly == null && p.snapshot.sameBands(live)) {
+                        bandsOnly = p;
+                    }
                 }
+            }
+            if (!matchedByCurve && bandsOnly != null) {
+                displayName = bandsOnly.name;
+                matchedByCurve = true;
             }
         }
 
@@ -521,7 +530,7 @@ public final class TabProfilesView extends LinearLayout {
 
         for (final PeqProfile prof : list) {
             boolean isActive = !bypassed && (prof.name.equals(activeName)
-                    || (prof.snapshot != null && prof.snapshot.sameValues(liveSnap)));
+                    || (prof.snapshot != null && prof.snapshot.sameBands(liveSnap)));
             LinearLayout card = UiKit.cardContainer(ctx, 11f);
             card.setBackground(UiKit.roundedBox(
                     ctx,

@@ -494,7 +494,7 @@ public final class TabEqView extends ScrollView {
             final PeqProfile p = quickProfiles.get(i);
             String shortName = p.name.replace("JD1 + JA11 | ", "").replace("JD1 | ", "");
             boolean isAct = !bypassed && (p.name.equals(activeLabel)
-                    || (p.snapshot != null && p.snapshot.sameValues(liveSnap)));
+                    || (p.snapshot != null && p.snapshot.sameBands(liveSnap)));
             TextView chip = UiKit.actionButton(
                     ctx,
                     (isAct ? "✓ " : "⚡ ") + shortName,
@@ -537,22 +537,35 @@ public final class TabEqView extends ScrollView {
             fwBadge.setText(hw.connected && !"--".equals(hw.firmwareVersion) ? hw.firmwareVersion : "32-BIT");
             uacBadge.setText(hw.uacMode == 0 ? "UAC 1.0" : "UAC 2.0");
 
-            PeqProfile matchedLocal = null;
+            PeqProfile matchedExact = null;
+            PeqProfile matchedBandsOnly = null;
             if (!bypassed) {
                 for (PeqProfile qp : quickProfiles) {
-                    if (qp != null && qp.snapshot != null && qp.snapshot.sameValues(live)) {
-                        matchedLocal = qp;
-                        break;
+                    if (qp != null && qp.snapshot != null) {
+                        if (qp.snapshot.sameValues(live)) {
+                            matchedExact = qp;
+                            break;
+                        } else if (matchedBandsOnly == null && qp.snapshot.sameBands(live)) {
+                            matchedBandsOnly = qp;
+                        }
                     }
                 }
             }
+            PeqProfile matchedLocal = matchedExact != null ? matchedExact : matchedBandsOnly;
             boolean isUnmatchedOnChip = hw.connected && hw.eqPreset == 3 && matchedLocal == null;
             if (bypassed) {
                 activeProfileTv.setText(I18n.tr("○ Đang tắt EQ (Hardware Bypass 0 dB)", "○ EQ Off (Hardware Bypass 0 dB)"));
                 activeProfileTv.setTextColor(UiKit.C_TEXT_MUTED);
-            } else if (matchedLocal != null) {
-                activeProfileTv.setText(I18n.tr("✓ Đang áp dụng: ", "✓ Active: ") + matchedLocal.name);
+            } else if (matchedExact != null) {
+                activeProfileTv.setText(I18n.tr("✓ Đang áp dụng: ", "✓ Active: ") + matchedExact.name);
                 activeProfileTv.setTextColor(UiKit.C_GREEN);
+            } else if (matchedBandsOnly != null) {
+                activeProfileTv.setText(
+                        I18n.tr("✓ Đang áp dụng: ", "✓ Active: ")
+                                + matchedBandsOnly.name
+                                + String.format(Locale.US, " (Pre %+.1fdB)", live.masterGain)
+                );
+                activeProfileTv.setTextColor(UiKit.C_CYAN_TEXT);
             } else if (isUnmatchedOnChip) {
                 activeProfileTv.setText(I18n.tr("⚡ Đang chạy từ Chip (Chưa lưu ở máy này — bấm ＋Lưu Chip)", "⚡ On-Chip Curve (Not saved on this phone — tap ＋Save Chip)"));
                 activeProfileTv.setTextColor(UiKit.C_AMBER_TEXT);

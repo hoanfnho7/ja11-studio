@@ -1,6 +1,6 @@
 import { BUILTIN_PROFILES } from '../core/defaultPresets';
 import { serializeFiioXml } from '../core/fiioXml';
-import { PeqProfile, PeqSnapshot, cloneSnapshot, snapshotsEqual } from '../core/ja11Protocol';
+import { PeqProfile, PeqSnapshot, bandsMatchWithTolerance, cloneSnapshot, snapshotsEqual } from '../core/ja11Protocol';
 
 const VAULT_STORAGE_KEY = 'ja11_studio_vault_v1';
 const VAULT_VER_KEY = 'ja11_studio_vault_ver';
@@ -88,6 +88,7 @@ export function resetVaultDefaults(): PeqProfile[] {
 /**
  * Matches a live/on-chip 5-band PEQ snapshot against the local Offline Vault
  * so switching JA11 between Phone <-> PC immediately identifies which profile is active on chip.
+ * Tier 1: Exact 5-band + Preamp match; Tier 2: 5-band match even if Preamp was adjusted per device!
  */
 export function findMatchingVaultProfile(
   snapshot: PeqSnapshot | null | undefined,
@@ -97,6 +98,11 @@ export function findMatchingVaultProfile(
   const list = vaultList ?? loadVaultProfiles();
   for (const p of list) {
     if (snapshotsEqual(snapshot, p)) {
+      return p;
+    }
+  }
+  for (const p of list) {
+    if (bandsMatchWithTolerance(snapshot, p)) {
       return p;
     }
   }

@@ -8,9 +8,12 @@ release/
 *.jks
 *.keystore
 *.p12
+*.p8
 *.pem
 *KEYSTORE*
 *keystore*
+keystore.properties
+local.properties
 !android/keystore.local.example.ps1
 .env
 .env.*
